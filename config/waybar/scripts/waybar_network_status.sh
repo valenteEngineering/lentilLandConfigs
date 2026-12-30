@@ -1,5 +1,5 @@
 #!/bin/bash
-INTERFACE="eno1"
+INTERFACE="$(ip route show default | awk '{print $5; exit}')"
 TMPFILE="/tmp/waybar_net_data.json"
 PREV_FILE="/tmp/waybar_net_prev"
 

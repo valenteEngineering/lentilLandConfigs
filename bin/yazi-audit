@@ -1,0 +1,134 @@
+#!/usr/bin/python3 -I
+"""yazi-audit: undo the last action recorded in yazi's audit log.
+
+Log: ~/.local/state/yazi/audit.log (written by ~/.config/yazi/init.lua), one line per file:
+    <action-id> TAB <time> TAB <kind> TAB <from> TAB <to>
+kind: move | rename | bulk | copy | trash | delete
+All lines sharing the last action-id are one action (e.g. moving 5 files at once).
+
+    yazi-audit undo    undo the newest action, then drop it from the log
+    yazi-audit list    show the log, newest last
+"""
+import os, sys, shutil, subprocess, urllib.parse, glob, configparser
+
+LOG = os.path.expanduser("~/.local/state/yazi/audit.log")
+
+
+def read():
+    try:
+        with open(LOG) as f:
+            return [l.rstrip("\n").split("\t") for l in f if l.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def write(rows):
+    tmp = LOG + ".tmp"
+    with open(tmp, "w") as f:
+        f.writelines("\t".join(r) + "\n" for r in rows)
+    os.replace(tmp, LOG)
+
+
+def trash_dirs(path):
+    """(trash dir, volume top) pairs: home trash plus the trash of the volume holding `path`."""
+    dirs = [(os.path.expanduser("~/.local/share/Trash"), "/")]
+    d = os.path.dirname(path)
+    while d and not os.path.ismount(d):
+        d = os.path.dirname(d)
+    if d and d != "/":
+        uid = str(os.getuid())
+        dirs += [(os.path.join(d, ".Trash-" + uid), d), (os.path.join(d, ".Trash", uid), d)]
+    return dirs
+
+
+def restore_from_trash(path):
+    best = None
+    for tdir, top in trash_dirs(path):
+        for info in glob.glob(os.path.join(tdir, "info", "*.trashinfo")):
+            cp = configparser.ConfigParser(interpolation=None)
+            try:
+                cp.read(info)
+                p = urllib.parse.unquote(cp["Trash Info"]["Path"])
+                date = cp["Trash Info"].get("DeletionDate", "")
+            except Exception:
+                continue
+            if not os.path.isabs(p):  # per-volume trash stores paths relative to the volume top
+                p = os.path.join(top, p)
+            if p == path and (best is None or date > best[0]):
+                best = (date, tdir, info)
+    if not best:
+        return f"not in trash anymore: {path}"
+    _, tdir, info = best
+    stored = os.path.join(tdir, "files", os.path.basename(info)[: -len(".trashinfo")])
+    if os.path.lexists(path):
+        return f"something already exists at {path}, left it in the trash"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    shutil.move(stored, path)
+    os.remove(info)
+    return None
+
+
+def undo_one(kind, src, dst):
+    """Reverse one logged file operation. Returns an error string, or None on success."""
+    if kind in ("move", "rename", "bulk"):
+        if not os.path.lexists(dst):
+            return f"gone: {dst}"
+        if os.path.lexists(src):
+            return f"something already exists at {src}"
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        shutil.move(dst, src)
+    elif kind == "copy":
+        if not os.path.lexists(dst):
+            return f"gone: {dst}"
+        subprocess.run(["trash-put", "--", dst], check=True)  # to trash, so this is undoable by hand too
+    elif kind == "trash":
+        return restore_from_trash(src)
+    elif kind == "delete":
+        return f"permanently deleted, can't bring back: {src}"
+    else:
+        return f"unknown action {kind}"
+    return None
+
+
+def short(p):
+    home = os.path.expanduser("~")
+    return "~" + p[len(home):] if p.startswith(home) else p
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "undo"
+    rows = read()
+    if cmd == "list":
+        for r in rows:
+            print("  ".join([r[1], r[2].ljust(6), short(r[3])] + ([f"-> {short(r[4])}"] if r[4] else [])))
+        return
+    if not rows:
+        print("Nothing to undo")
+        return
+    last_id = rows[-1][0]
+    n = len(rows)
+    while n and rows[n - 1][0] == last_id:
+        n -= 1
+    action, keep = rows[n:], rows[:n]
+    errors = []
+    for _, _, kind, src, dst in reversed(action):
+        try:
+            err = undo_one(kind, src, dst)
+        except Exception as e:  # keep going; report at the end
+            err = f"{short(src)}: {e}"
+        if err:
+            errors.append(err)
+    write(keep)  # pop it either way, so the next `u` moves on to the older action
+    kind = action[0][2]
+    verb = {"move": "moved back", "rename": "renamed back", "bulk": "renamed back",
+            "copy": "removed copy (to trash)", "trash": "restored from trash", "delete": "not undone"}.get(kind, kind)
+    ok = len(action) - len(errors)
+    names = ", ".join(os.path.basename(r[3]) for r in action[:3]) + (" …" if len(action) > 3 else "")
+    print(f"Undo {kind}: {verb} {ok}/{len(action)} ({names})")
+    for e in errors[:5]:
+        print("  " + e)
+    print(f"{len({r[0] for r in keep})} more in log")
+
+
+if __name__ == "__main__":
+    main()

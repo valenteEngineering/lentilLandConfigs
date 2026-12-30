@@ -1,0 +1,5 @@
+# npm -g, installed into the nvm-managed node
+@mermaid-js/mermaid-cli
+backlog.md
+tree-sitter-cli
+@anthropic-ai/claude-code

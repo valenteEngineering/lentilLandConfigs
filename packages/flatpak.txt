@@ -1,0 +1,3 @@
+# Flathub app IDs
+no.mifi.losslesscut
+org.freecad.FreeCAD

@@ -1,0 +1,41 @@
+# Sourced from ~/.bashrc (setUpOs.sh adds the hook). Login shell stays bash;
+# ghostty runs zsh (see home/zshrc).
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.pixi/bin:$HOME/.deno/bin:$PATH"
+
+alias vim=nvim
+alias mspaint='kolourpaint'
+alias ccopy='wl-copy'
+alias cpaste='wl-paste'
+
+# micromamba
+export MAMBA_EXE="$HOME/.local/bin/micromamba"
+export MAMBA_ROOT_PREFIX="$HOME/micromamba"
+if [ -x "$MAMBA_EXE" ]; then
+  __mamba_setup="$("$MAMBA_EXE" shell hook --shell bash --root-prefix "$MAMBA_ROOT_PREFIX" 2>/dev/null)" \
+    && eval "$__mamba_setup" || alias micromamba="$MAMBA_EXE"
+  unset __mamba_setup
+fi
+alias s='micromamba activate sensorenv && poetry install'
+
+# nvm
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+[ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+
+# rust
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+# fzf
+[ -f /usr/share/doc/fzf/examples/key-bindings.bash ] && . /usr/share/doc/fzf/examples/key-bindings.bash
+export FZF_CTRL_R_OPTS="--height=40% --reverse --preview 'echo {}' --preview-window=down:3:wrap --bind 'ctrl-/:toggle-preview'"
+
+command -v direnv   >/dev/null && eval "$(direnv hook bash)"
+command -v starship >/dev/null && eval "$(starship init bash)"
+
+newnotebook() {
+  echo '{"cells": [], "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}' > "$1".ipynb
+}
+
+# Machine-local / work extras (not tracked in git)
+[ -f ~/.bashrc.local ] && . ~/.bashrc.local

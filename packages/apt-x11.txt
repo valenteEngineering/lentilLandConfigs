@@ -1,0 +1,9 @@
+# i3 / X11 fallback session (INSTALL_X11=1)
+i3
+i3status
+i3lock
+polybar
+picom
+maim
+xclip
+slop

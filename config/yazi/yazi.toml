@@ -1,0 +1,38 @@
+# [parent | files | preview] — preview pane gets half the width
+[mgr]
+ratio = [1, 3, 4]
+show_hidden = false
+sort_dir_first = true
+
+[preview]
+max_width  = 1600
+max_height = 1200
+image_filter = "lanczos3"
+
+# Default "edit" opener (o / Shift+O on text files) -> nvim instead of $EDITOR/vi
+[opener]
+edit = [
+  { run = 'nvim %s', block = true, for = "unix", desc = "nvim" },
+]
+# Videos: `o` plays in the preview pane (first entry); `O` plays full-window (plugin smart-open).
+play = [
+  { run = 'yazi-mpv-pane play %s', for = "unix", desc = "mpv (preview pane)" },
+  { run = 'mpv --profile=yazi-term %s', block = true, for = "unix", desc = "mpv (full window)" },
+  { run = 'mpv --force-window %s', orphan = true, for = "unix", desc = "mpv (separate window)" },
+]
+
+[open]
+prepend_rules = [
+  { mime = "video/*", use = "play" },
+  { url = "*.{h264,h265}", use = "play" },
+]
+
+# Preview pane: CSV/TSV as box tables (csview), Markdown rendered (mdcat).
+# piper is yazi's built-in "run a command, show its output" previewer.
+[plugin]
+prepend_previewers = [
+  { url = "*.csv", run = 'piper -- csview --style rounded "$1"' },
+  { url = "*.tsv", run = 'piper -- csview --style rounded -t "$1"' },
+  { url = "*.gif", run = "noop" },   # GIFs auto-play via yazi-mpv-pane (init.lua)
+  { url = "*.md",  run = 'piper -- mdcat --ansi --local --columns "$w" "$1" </dev/null' },
+]

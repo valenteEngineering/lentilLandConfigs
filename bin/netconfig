@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Interactive network config: IP, gateway, DNS, interface
+
+set -euo pipefail
+
+require_root() {
+    if [[ $EUID -ne 0 ]]; then
+        echo "Need root. Run: sudo netconfig"
+        exit 1
+    fi
+}
+
+list_interfaces() {
+    ip link show | awk -F': ' '/^[0-9]+:/ {print $2}' | grep -v -E '^(lo|docker|br-|veth|tailscale)' | tr -d ' '
+}
+
+prompt() {
+    local var_name="$1" prompt_text="$2" default="$3"
+    local input
+    if [[ -n "$default" ]]; then
+        read -rp "$prompt_text [$default]: " input
+        echo "${input:-$default}"
+    else
+        read -rp "$prompt_text: " input
+        echo "$input"
+    fi
+}
+
+show_current() {
+    local iface="$1"
+    echo ""
+    echo "=== Current: $iface ==="
+    ip addr show "$iface" 2>/dev/null | grep -E 'inet ' | awk '{print "  IP:      " $2}'
+    ip route show default dev "$iface" 2>/dev/null | awk '{print "  Gateway: " $3}' || true
+    echo "  DNS:     $(grep '^nameserver' /etc/resolv.conf | awk '{print $2}' | tr '\n' ' ')"
+    echo ""
+}
+
+apply_static() {
+    local iface="$1" ip="$2" prefix="$3" gateway="$4" dns1="$5" dns2="$6"
+
+    echo ""
+    echo "Applying:"
+    echo "  Interface : $iface"
+    echo "  IP/prefix : $ip/$prefix"
+    echo "  Gateway   : $gateway"
+    echo "  DNS       : $dns1${dns2:+ $dns2}"
+    echo ""
+    read -rp "Confirm? [y/N]: " confirm
+    [[ "$confirm" =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+
+    # Flush existing, set new IP
+    ip addr flush dev "$iface"
+    ip addr add "$ip/$prefix" dev "$iface"
+    ip link set "$iface" up
+
+    # Set gateway
+    ip route del default dev "$iface" 2>/dev/null || true
+    ip route add default via "$gateway" dev "$iface"
+
+    # DNS via resolv.conf (works without systemd-resolved)
+    {
+        echo "nameserver $dns1"
+        [[ -n "$dns2" ]] && echo "nameserver $dns2"
+    } > /etc/resolv.conf
+
+    echo "Done. New state:"
+    ip addr show "$iface" | grep -E 'inet '
+    ip route show default dev "$iface"
+
+    echo ""
+    echo "NOTE: Changes are runtime-only. Reboot will revert unless you update"
+    echo "  /etc/netplan/*.yaml  (Ubuntu/Debian)  or  /etc/network/interfaces"
+
+    read -rp "Open netplan config for permanent edit? [y/N]: " edit_np
+    if [[ "$edit_np" =~ ^[Yy]$ ]]; then
+        local np_file
+        np_file=$(ls /etc/netplan/*.yaml 2>/dev/null | head -1 || true)
+        if [[ -n "$np_file" ]]; then
+            "${EDITOR:-nano}" "$np_file"
+            echo "Run 'sudo netplan apply' when ready."
+        else
+            echo "No netplan file found. Edit /etc/network/interfaces manually."
+        fi
+    fi
+}
+
+apply_dhcp() {
+    local iface="$1"
+    echo ""
+    read -rp "Switch $iface to DHCP? [y/N]: " confirm
+    [[ "$confirm" =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+
+    ip addr flush dev "$iface"
+    ip link set "$iface" up
+    dhclient "$iface" && echo "DHCP lease obtained." || echo "dhclient failed — try: sudo dhcpcd $iface"
+}
+
+# ── main ──────────────────────────────────────────────────────────────────────
+
+require_root
+
+echo "=== netconfig ==="
+echo ""
+
+# Pick interface
+mapfile -t ifaces < <(list_interfaces)
+if [[ ${#ifaces[@]} -eq 0 ]]; then
+    echo "No non-virtual interfaces found."
+    exit 1
+fi
+
+echo "Interfaces:"
+for i in "${!ifaces[@]}"; do
+    echo "  $((i+1))) ${ifaces[$i]}"
+done
+echo ""
+read -rp "Choose interface [1-${#ifaces[@]}]: " idx
+iface="${ifaces[$((idx-1))]}"
+
+show_current "$iface"
+
+echo "Mode:"
+echo "  1) Static IP"
+echo "  2) DHCP"
+echo ""
+read -rp "Choose [1/2]: " mode
+
+if [[ "$mode" == "2" ]]; then
+    apply_dhcp "$iface"
+    exit 0
+fi
+
+# Static — gather inputs
+ip_addr=$(prompt _ "IP address" "$(ip addr show "$iface" 2>/dev/null | grep -oP 'inet \K[\d.]+' | head -1 || true)")
+prefix=$(prompt _ "Prefix length (e.g. 24)" "24")
+gateway=$(prompt _ "Gateway" "$(ip route show default dev "$iface" 2>/dev/null | awk '{print $3}' | head -1 || true)")
+dns1=$(prompt _ "Primary DNS" "8.8.8.8")
+dns2=$(prompt _ "Secondary DNS (blank to skip)" "")
+
+apply_static "$iface" "$ip_addr" "$prefix" "$gateway" "$dns1" "$dns2"

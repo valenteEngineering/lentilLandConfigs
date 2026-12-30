@@ -1,0 +1,4 @@
+#!/bin/bash
+SEL=$(slop -f "%w %h %x %y")
+read W H X Y <<< $SEL
+ffmpeg -f x11grab -i $DISPLAY -vf "crop=${W}:${H}:${X}:${Y}" ~/recording.mp4

@@ -1,0 +1,143 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+add_newline = true
+command_timeout = 1000
+
+# user@host only shows over SSH (or as root); then dir, git, status bits.
+format = """
+$username\
+$hostname\
+${custom.lanip}\
+$container\
+$directory\
+$git_branch\
+$git_commit\
+$git_state\
+$git_status\
+$conda\
+$python\
+$docker_context\
+$direnv\
+$jobs\
+$cmd_duration\
+$status
+$character"""
+
+right_format = "$time"
+
+[username]
+show_always = false            # only when SSH'd or root
+style_user = "bold yellow"
+style_root = "bold red"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = true
+ssh_symbol = "🌐 "
+style = "bold yellow"
+format = "[@$hostname $ssh_symbol]($style)in "
+
+[container]
+format = "[⬢ $name]($style) "
+
+[directory]
+style = "bold cyan"
+truncation_length = 3
+truncate_to_repo = true
+read_only = " 󰌾"
+
+[git_branch]
+symbol = " "
+style = "bold purple"
+only_attached = true
+format = "on [$symbol$branch(:$remote_branch)]($style) "
+
+# detached HEAD -> show short sha + tag
+[git_commit]
+only_detached = true
+tag_disabled = false
+format = '[\($hash$tag\)]($style) '
+
+[git_status]
+style = "bold yellow"
+format = '([\[$all_status$ahead_behind\]]($style) )'
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇕⇡${ahead_count}⇣${behind_count}"
+modified = "!${count}"
+staged = "+${count}"
+untracked = "?${count}"
+stashed = "*${count}"
+deleted = "✘${count}"
+conflicted = "=${count}"
+renamed = "»${count}"
+
+[git_state]
+format = '\([$state( $progress_current/$progress_total)]($style)\) '
+style = "bold red"
+
+# Only the active venv/conda name, no interpreter version
+[python]
+symbol = " "
+format = '([$symbol$virtualenv]($style) )'
+detect_extensions = []
+detect_files = []
+
+[jobs]
+symbol = "✦"
+format = "[$symbol$number]($style) "
+
+[cmd_duration]
+min_time = 2000
+format = "took [$duration](bold yellow) "
+
+[status]
+disabled = false
+format = "[✘ $status]($style) "
+style = "bold red"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold green)"
+
+[time]
+disabled = false
+format = "[$time](dimmed white)"
+time_format = "%H:%M"
+
+# No language/runtime versions
+[nodejs]
+disabled = true
+[rust]
+disabled = true
+[golang]
+disabled = true
+[zig]
+disabled = true
+[package]
+disabled = true
+
+
+# micromamba/conda env, e.g. sensorenv (base hidden)
+[conda]
+symbol = "🅒 "
+ignore_base = true
+style = "bold green"
+format = "[$symbol$environment]($style) "
+
+[docker_context]
+symbol = " "
+only_with_files = false
+format = "[$symbol$context]($style) "
+
+[direnv]
+disabled = false
+format = "[$symbol$loaded/$allowed]($style) "
+
+# LAN IPv4: first global addr, skipping Zscaler/Tailscale/Docker/bridge/VPN ifaces
+[custom.lanip]
+command = "ip -4 -o addr show scope global | awk '$2 !~ /^(zcctun|tailscale|docker|br-|veth|virbr|tun|wg)/ {split($4,a,\"/\"); print a[1]; exit}'"
+when = true
+shell = ["bash", "--noprofile", "--norc"]
+style = "dimmed yellow"
+format = "[$output]($style) "

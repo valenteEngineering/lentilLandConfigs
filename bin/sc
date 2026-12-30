@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Region screenshot -> ~/Pictures + clipboard. Logs to ~/.cache/sc.log
+log=~/.cache/sc.log
+exec 2>>"$log"
+echo "--- $(date +%T) WAYLAND_DISPLAY=$WAYLAND_DISPLAY" >>"$log"
+f=~/Pictures/sc-$(date +%F_%H%M%S).png
+g=$(slurp); rc=$?
+echo "slurp rc=$rc geom='$g'" >>"$log"
+[ $rc -eq 0 ] && [ -n "$g" ] || { echo "cancelled"; exit 1; }
+sleep 0.3
+grim -g "$g" "$f"; echo "grim rc=$?" >>"$log"
+wl-copy -t image/png <"$f"; echo "wl-copy rc=$?" >>"$log"
+echo "$f"

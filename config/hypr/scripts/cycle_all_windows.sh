@@ -6,7 +6,7 @@ DIRECTION=$1
 
 # Get a list of all window addresses in JSON format and parse them into a Bash array.
 # The 'map(.address)' part ensures we only get the addresses.
-WINDOWS=($(hyprctl clients -j | jq -r 'map(.address) | .[]'))
+WINDOWS=($(hyprctl clients -j | jq -r 'map(select(.workspace.id > 0)) | map(.address) | .[]'))  # skip special (hidden) workspaces
 NUM_WINDOWS=${#WINDOWS[@]}
 
 # Get the address of the currently active window.
