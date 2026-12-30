@@ -1,0 +1,3 @@
+# CAD / EDA (INSTALL_CAD=1)
+kicad
+kicad-packages3d

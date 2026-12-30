@@ -1,0 +1,9 @@
+# machine-local files that live inside linked config dirs
+config/hypr/monitors.conf
+config/hypr/local.conf
+config/hypr/*.bak*
+config/ghostty/auto/
+config/yazi/plugins/piper.yazi/
+config/btop/btop.log
+config/btop/themes/
+setup_log.txt

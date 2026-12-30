@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# yazi-mpv-pane: play a video inside yazi's preview pane (Ghostty / kitty graphics).
+#   yazi-mpv-pane play FILE   start (or stop, if already playing)
+#   yazi-mpv-pane stop
+#   yazi-mpv-pane cmd JSON-ARGS...   e.g.  cmd cycle pause   |  cmd seek 5
+# Geometry assumes yazi's [mgr] ratio in ~/.config/yazi/yazi.toml (default 1:3:4 here).
+set -u
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+ACTIVE="$RUN/yazi-mpv-pane.pid"   # exists while ANY yazi window plays; init.lua checks it on hover
+RATIO=(${YAZI_MPV_RATIO:-1 3 4})
+
+find_tty() {  # walk up from us to the first ancestor whose stdout is a pts (yazi)
+  local p=$$ t
+  while [ "$p" -gt 1 ]; do
+    for fd in 1 0 2; do
+      t=$(readlink "/proc/$p/fd/$fd" 2>/dev/null)
+      [[ $t == /dev/pts/* ]] && { echo "$t"; return; }
+    done
+    p=$(awk '/^PPid:/{print $2}' "/proc/$p/status")
+  done
+  return 1
+}
+
+# Each yazi window (terminal) gets its own player, socket and lock, so windows don't fight.
+TTY=$(find_tty) || { echo "no tty" >&2; exit 1; }
+KEY=${TTY#/dev/}; KEY=${KEY//\//-}
+SOCK="$RUN/yazi-mpv-pane-$KEY.sock"
+
+# Every mpv we start carries its socket path on its command line, so find them by that.
+running() { pgrep -f -- "--input-ipc-server=$SOCK" >/dev/null; }
+
+ipc() {  # ipc cycle pause  -> {"command":["cycle","pause"]}
+  local json='{"command":[' sep='' a
+  for a in "$@"; do
+    if [[ $a =~ ^-?[0-9.]+$ ]]; then json+="$sep$a"; else json+="$sep\"$a\""; fi
+    sep=,
+  done
+  printf '%s]}\n' "$json" | socat - "UNIX-CONNECT:$SOCK" >/dev/null 2>&1
+}
+
+stop() {
+  if running; then
+    ipc quit; sleep 0.15
+    pkill -f -- "--input-ipc-server=$SOCK"
+    for _ in 1 2 3 4 5; do running || break; sleep 0.05; done
+  fi
+  rm -f "$SOCK"
+  pgrep -f -- "--input-ipc-server=$RUN/yazi-mpv-pane-" >/dev/null || rm -f "$ACTIVE"
+  printf '\e_Ga=d,d=A\e\\' > "$TTY"                                 # wipe leftover frame
+  ya emit peek 0 --force >/dev/null 2>&1 || true                    # let yazi redraw its preview
+}
+
+# One request at a time (hovering fast fires several); mpv itself must not keep the lock.
+if [ "${1:-}" != cmd ] && [ -z "${YAZI_MPV_LOCKED:-}" ]; then
+  exec 9>"$RUN/yazi-mpv-pane-$KEY.lock"; flock 9; export YAZI_MPV_LOCKED=1
+fi
+
+case "${1:-}" in
+play)
+  if running; then stop; exit 0; fi
+  f=${2:?file}
+  tty=$TTY
+  # rows cols xpixel ypixel of the terminal (pixel size needed to size frames right)
+  read -r rows cols xpx ypx < <(/usr/bin/python3 -I -c '
+import fcntl,struct,termios,sys
+fd=open(sys.argv[1]); r,c,x,y=struct.unpack("HHHH",fcntl.ioctl(fd,termios.TIOCGWINSZ,b"\0"*8)); print(r,c,x,y)' "$tty")
+  sum=$(( RATIO[0] + RATIO[1] + RATIO[2] ))
+  div=$(( cols * (RATIO[0] + RATIO[1]) / sum ))         # 0-based column of the divider
+  left=$(( div + 2 ))                                   # 1-based first column right of it
+  w=$(( cols - left ))                                  # leave last column free
+  h=$(( rows - 2 ))                                     # minus header + status line
+  pw=$(( w * xpx / cols )); ph=$(( h * ypx / rows ))    # pane size in pixels
+  printf '\e_Ga=d,d=A\e\\' > "$tty"                     # hide yazi's still frame
+  setsid mpv --vo=kitty --vo-kitty-use-shm=yes \
+      --vo-kitty-left="$left" --vo-kitty-top=2 --vo-kitty-cols="$w" --vo-kitty-rows="$h" \
+      --vo-kitty-width="$pw" --vo-kitty-height="$ph" \
+      --osd-font-size=40 --osd-bar-h=2.5 \
+      --vo-kitty-alt-screen=no --vo-kitty-config-clear=no \
+      --input-terminal=no --really-quiet --msg-level=all=no --input-ipc-server="$SOCK" \
+      $( [ -n "${GIF:-}" ] && echo "--osd-level=0 --loop-file=inf --no-audio" || echo "--osd-level=3 --osd-bar=yes --keep-open=yes --loop-file=no" ) \
+      "$f" >"$tty" 2>/dev/null </dev/null 9>&- &
+  echo $! > "$ACTIVE"
+  ;;
+gif)  # looping, silent, no on-screen bar; replaces whatever is playing
+  running && stop
+  GIF=1 "$0" play "${2:?file}"
+  ;;
+stop) stop ;;
+cmd)  shift; running && ipc "$@" ;;
+*) echo "usage: $0 play FILE | stop | cmd ARGS..." >&2; exit 2 ;;
+esac

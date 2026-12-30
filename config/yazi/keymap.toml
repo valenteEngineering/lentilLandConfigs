@@ -1,0 +1,56 @@
+# Enter: go into the hovered folder (if it is one), then quit.
+# With the `y` shell wrapper, the shell cd's to wherever yazi ended up.
+# On a file: quits and cd's to the file's folder.
+[[mgr.prepend_keymap]]
+on   = "<Enter>"
+run  = ["enter", "quit"]
+desc = "cd here and quit"
+
+# Ctrl+Enter: open hovered/selected file(s) in nvim.
+[[mgr.prepend_keymap]]
+on   = "<C-Enter>"
+run  = 'shell --block -- nvim %s'
+desc = "Open in nvim"
+
+# ---- Play video inside the preview pane (yazi-mpv-pane) ----
+[[mgr.prepend_keymap]]
+on = "<A-p>"
+run = 'shell -- yazi-mpv-pane play %h'
+desc = "Play/stop video in preview pane"
+
+[[mgr.prepend_keymap]]
+on = "<A-Space>"
+run = 'shell -- yazi-mpv-pane cmd cycle pause'
+desc = "Pane video: pause/resume"
+
+[[mgr.prepend_keymap]]
+on = "<A-Right>"
+run = 'shell -- yazi-mpv-pane cmd seek 5'
+desc = "Pane video: +5s"
+
+[[mgr.prepend_keymap]]
+on = "<A-Left>"
+run = 'shell -- yazi-mpv-pane cmd seek -5'
+desc = "Pane video: -5s"
+
+[[mgr.prepend_keymap]]
+on = "<A-Up>"
+run = 'shell -- yazi-mpv-pane cmd seek 60'
+desc = "Pane video: +60s"
+
+[[mgr.prepend_keymap]]
+on = "<A-Down>"
+run = 'shell -- yazi-mpv-pane cmd seek -60'
+desc = "Pane video: -60s"
+
+# O: video -> full-window mpv; other files -> normal "open with" menu
+[[mgr.prepend_keymap]]
+on = "O"
+run = "plugin smart-open"
+desc = "Open (video: full window)"
+
+# u: undo the last move/rename/copy/trash (audit log), repeat to keep going back
+[[mgr.prepend_keymap]]
+on = "u"
+run = "plugin audit-undo"
+desc = "Undo last file action"

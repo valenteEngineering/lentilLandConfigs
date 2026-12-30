@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Launch Slack. Switch Powerbeats Pro (or any bluez headset) to HSP/HFP mSBC
+# profile first so the mic is exposed as a PipeWire source.
+
+set -u
+
+switch_bt_headset_to_hfp() {
+    command -v wpctl >/dev/null 2>&1 || return 0
+    command -v pw-cli >/dev/null 2>&1 || return 0
+
+    # Find bluez device IDs from `wpctl status`
+    local ids
+    ids=$(wpctl status 2>/dev/null \
+        | awk '/^Audio$/,/^Video$/' \
+        | awk '/Devices:/,/Sinks:/' \
+        | awk -F'[. ]+' '/\[bluez5\]/ {print $3}')
+
+    [ -z "$ids" ] && return 0
+
+    local id
+    for id in $ids; do
+        local idx
+        idx=$(pw-cli enum-params "$id" EnumProfile 2>/dev/null \
+            | awk '
+                /Int / { last_int=$2 }
+                /String "headset-head-unit-msbc"/ { print last_int; exit }
+            ')
+        # Fallback: plain headset-head-unit if msbc missing
+        if [ -z "${idx:-}" ]; then
+            idx=$(pw-cli enum-params "$id" EnumProfile 2>/dev/null \
+                | awk '
+                    /Int / { last_int=$2 }
+                    /String "headset-head-unit"$/ { print last_int; exit }
+                ')
+        fi
+        [ -n "${idx:-}" ] && wpctl set-profile "$id" "$idx" >/dev/null 2>&1
+    done
+}
+
+switch_bt_headset_to_hfp
+exec /usr/bin/slack "$@"

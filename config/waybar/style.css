@@ -12,7 +12,7 @@ window#waybar {
 
 /* This targets every module */
 #workspaces,
-#mode,
+#submap,
 #window,
 #clock,
 #cpu,

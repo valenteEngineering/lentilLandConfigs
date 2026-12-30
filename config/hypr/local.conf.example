@@ -1,0 +1,13 @@
+# ~/.config/hypr/local.conf: machine-local Hyprland extras, not tracked in git.
+# Put anything employer- or machine-specific here (work web apps, VPN tray
+# agents, absolute paths into private checkouts).
+
+# VPN / security agent tray icon
+# exec-once = /opt/zscaler/scripts/zstray_desktop.sh
+
+# Web mail as a Chrome app in a hidden special workspace; SUPER+O toggles it
+# exec-once = [workspace special:mail silent] google-chrome --app=https://mail.example.com/
+# bind = $mainMod, O, togglespecialworkspace, mail
+
+# Desktop widgets from a private checkout
+# exec-once = ~/path/to/widget/run.sh

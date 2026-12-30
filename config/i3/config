@@ -1,0 +1,217 @@
+# ============================================================
+# i3 CONFIG — migrated from Hyprland
+# ============================================================
+
+set $mod Mod4
+
+# ------------------------------------------------------------
+# Programs
+# ------------------------------------------------------------
+set $terminal_kitty kitty @ --to unix:/tmp/kitty-socket launch --type=os-window --os-window-class kitty
+set $terminal_alacritty alacritty
+set $terminal_foot foot
+set $fileManager dolphin
+set $menu rofi -show drun
+
+# ------------------------------------------------------------
+# Appearance
+# ------------------------------------------------------------
+font pango:monospace 10
+
+gaps inner 0
+gaps outer 0
+
+default_border pixel 1
+default_floating_border pixel 1
+
+# Border colors
+client.focused          #ff0000 #ff0000 #ffffff #ff0000
+client.unfocused        #595959 #595959 #ffffff #595959
+client.focused_inactive #595959 #595959 #ffffff #595959
+client.urgent           #ff0000 #ff0000 #ffffff #ff0000
+
+# ------------------------------------------------------------
+# Autostart
+# ------------------------------------------------------------
+#exec --no-startup-id waybar
+#exec --no-startup-id mako
+#exec --no-startup-id hyprpaper   # NOTE: Wayland-only, see notes
+exec --no-startup-id ~/.config/waybar/scripts/network_status.sh
+exec --no-startup-id ~/.screenlayout/monitors.sh
+exec --no-startup-id xset s 300
+exec --no-startup-id xset dpms 0 0 0
+exec --no-startup-id xss-lock --transfer-sleep-lock -- ~/.config/i3/scripts/lock.sh
+exec_always --no-startup-id setxkbmap us
+exec --no-startup-id kitty \
+  --class HeadlessKitty \
+  --single-instance \
+  --listen-on unix:/tmp/kitty-socket \
+  tail -f /dev/null
+
+exec_always --no-startup-id ~/.config/polybar/launch.sh
+exec --no-startup-id dunst
+
+
+# ------------------------------------------------------------
+# Input (X11 handled mostly outside i3)
+# ------------------------------------------------------------
+focus_follows_mouse yes
+
+# ------------------------------------------------------------
+# Keybindings — Launchers
+# ------------------------------------------------------------
+bindsym Ctrl+Mod1+t exec $terminal_kitty
+bindsym Ctrl+Mod1+Shift+t exec kitty -1
+#bindsym Ctrl+Mod1+Shift+t exec $terminal_alacritty
+
+bindsym $mod+e exec $fileManager
+bindsym $mod+d exec $menu
+
+# Lock screen with Ctrl+Alt+Delete
+bindsym Control+Mod1+Delete exec --no-startup-id ~/.config/i3/scripts/lock.sh
+
+# ------------------------------------------------------------
+# Keybindings — ScratchPad
+# ------------------------------------------------------------
+bindsym $mod+Shift+minus move scratchpad
+bindsym $mod+minus scratchpad show
+
+
+# ------------------------------------------------------------
+# Default win location
+# ------------------------------------------------------------
+# Left (primary, landscape)
+workspace 1 output DP-0
+
+# Middle (landscape)
+workspace 2 output DP-2
+
+# Right (portrait)
+workspace 3 output DP-4
+
+
+# ------------------------------------------------------------
+# Window management
+# ------------------------------------------------------------
+bindsym $mod+x kill
+bindsym $mod+f fullscreen toggle
+
+# ------------------------------------------------------------
+# Split Direction
+# ------------------------------------------------------------
+bindsym $mod+h split h
+bindsym $mod+v split v
+
+# ------------------------------------------------------------
+# Focus movement (arrows + vim)
+# ------------------------------------------------------------
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+
+# ------------------------------------------------------------
+# Move windows
+# ------------------------------------------------------------
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Right move right
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Down move down
+
+bindsym $mod+Shift+h move right
+bindsym $mod+Shift+l move left
+bindsym $mod+Shift+k move up
+bindsym $mod+Shift+j move down
+
+# ------------------------------------------------------------
+# Layout / splits
+# ------------------------------------------------------------
+bindsym $mod+g layout stacking
+
+
+# ------------------------------------------------------------
+# Workspaces
+# ------------------------------------------------------------
+set $ws1 1
+set $ws2 2
+set $ws3 3
+set $ws4 4
+set $ws5 5
+set $ws6 6
+set $ws7 7
+set $ws8 8
+set $ws9 9
+set $ws10 10
+
+bindsym $mod+1 workspace $ws1
+bindsym $mod+2 workspace $ws2
+bindsym $mod+3 workspace $ws3
+bindsym $mod+4 workspace $ws4
+bindsym $mod+5 workspace $ws5
+bindsym $mod+6 workspace $ws6
+bindsym $mod+7 workspace $ws7
+bindsym $mod+8 workspace $ws8
+bindsym $mod+9 workspace $ws9
+bindsym $mod+0 workspace $ws10
+
+bindsym $mod+Shift+1 move container to workspace $ws1
+bindsym $mod+Shift+2 move container to workspace $ws2
+bindsym $mod+Shift+3 move container to workspace $ws3
+bindsym $mod+Shift+4 move container to workspace $ws4
+bindsym $mod+Shift+5 move container to workspace $ws5
+bindsym $mod+Shift+6 move container to workspace $ws6
+bindsym $mod+Shift+7 move container to workspace $ws7
+bindsym $mod+Shift+8 move container to workspace $ws8
+bindsym $mod+Shift+9 move container to workspace $ws9
+bindsym $mod+Shift+0 move container to workspace $ws10
+
+# ------------------------------------------------------------
+# Resize mode (direct port from Hyprland submap)
+# ------------------------------------------------------------
+mode "resize" {
+    bindsym Left resize shrink width 10 px or 10 ppt
+    bindsym Right resize grow width 10 px or 10 ppt
+    bindsym Up resize shrink height 10 px or 10 ppt
+    bindsym Down resize grow height 10 px or 10 ppt
+
+    bindsym h resize shrink width 10 px or 10 ppt
+    bindsym l resize grow width 10 px or 10 ppt
+    bindsym k resize shrink height 10 px or 10 ppt
+    bindsym j resize grow height 10 px or 10 ppt
+
+    bindsym Escape mode "default"
+}
+
+bindsym $mod+r mode "resize"
+
+# ------------------------------------------------------------
+# Mouse bindings
+# ------------------------------------------------------------
+floating_modifier $mod
+
+# ------------------------------------------------------------
+# Window rules
+# ------------------------------------------------------------
+
+# Hide Kitty server
+for_window [class="HeadlessKitty"] move scratchpad
+
+# Suppress maximize
+for_window [class=".*"] floating disable
+
+# VASRF v2 placement
+for_window [title="^VASRF v2$"] floating enable
+for_window [title="^VASRF v2$"] move position 200 px 0 px
+for_window [title="^VASRF v2$"] move to output HDMI-A-1
+
+for_window [title="^Controls$"] floating enable
+for_window [title="^Controls$"] move position 0 px 400 px
+for_window [title="^Controls$"] move to output HDMI-A-1
+
+# ------------------------------------------------------------
+# Reload / restart
+# ------------------------------------------------------------
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+r restart
+
+

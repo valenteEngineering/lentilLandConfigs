@@ -8,15 +8,17 @@
     //- The modules that will be displayed
     "modules-left": [
         "hyprland/workspaces",
-        "hyprland/mode" // This will be used for your resize mode indicator!
+        "hyprland/submap" // resize mode indicator
     ],
     "modules-center": ["hyprland/window"],
     "modules-right": [
+        "custom/brightness",
         "pulseaudio",
         "custom/network_status",
         "cpu",
         "memory",
         "clock",
+        "tray",
     ],
 
     //- Configuration for each module
@@ -32,6 +34,17 @@
         "format": "{volume}% ", // You'll need a Nerd Font for the icon
         "format-muted": "Muted ",
         "on-click": "pavucontrol"
+    },
+
+    "custom/brightness": {
+        "exec": "~/.config/hypr/scripts/brightness.sh get",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 8,
+        "on-scroll-up": "~/.config/hypr/scripts/brightness.sh up",
+        "on-scroll-down": "~/.config/hypr/scripts/brightness.sh down",
+        "on-click": "~/.config/hypr/scripts/brightness.sh menu",
+        "on-click-right": "~/.config/hypr/scripts/brightness.sh set 75"
     },
 
     "custom/network_status": {
@@ -52,6 +65,9 @@
     },
     "memory": {
         "format": "{}% "
+    },
+    "tray": {
+        "spacing": 8
     },
     "clock": {
         "format": "{:%I:%M %p}", // 12-hour format

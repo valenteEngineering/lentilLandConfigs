@@ -1,0 +1,21 @@
+# Mouse: left-click = dismiss, right-click = open source app (e.g. Slack)
+on-button-left=dismiss
+on-button-right=invoke-default-action
+on-button-middle=dismiss-all
+
+# ---------- Slack filter ----------
+# Hide all Slack channel posts ("[workspace] in #chan" / "in private-chan")...
+[app-name=Slack summary~="\] in "]
+invisible=1
+default-timeout=1
+
+# ...but show channel posts that mention me / @here / @channel
+[app-name=Slack summary~="\] in " body~="(Alex|@here|@channel)"]
+invisible=0
+default-timeout=0
+
+# ...and always show these channels (edit list, regex)
+[app-name=Slack summary~="in #?(halo-internal)$"]
+invisible=0
+default-timeout=0
+# DMs ("from <name>") aren't matched above, so they always show.

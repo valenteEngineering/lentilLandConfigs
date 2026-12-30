@@ -1,0 +1,159 @@
+#!/usr/bin/python3 -I
+"""whatchanged: what happened to files under a folder, and which program did it.
+
+Reads /var/log/home-watch/events.jsonl (filled by auditd via home-watch-sink).
+
+  whatchanged                     this folder (recursive), last 24h
+  whatchanged ~/Code --since 2h   a folder, last 2 hours  (30m, 2h, 3d, or '2026-12-18 10:00')
+  whatchanged -b claude           only changes made by/under claude (matches program or its parents)
+  whatchanged -a delete,rename    only some actions: rename delete rmdir create mkdir write attr link
+  whatchanged --writes            include file writes/saves (hidden by default: noisy)
+  whatchanged -f                  follow live, like tail -f
+  whatchanged --json              raw records
+"""
+import argparse, glob, json, os, re, sys, time
+from datetime import datetime
+
+LOG = os.environ.get("HOME_WATCH_LOG", "/var/log/home-watch/events.jsonl")
+HOME = os.path.expanduser("~")
+DEFAULT_HIDE = {"write", "attr", "open", "other"}
+COLORS = {"rename": "36", "delete": "31", "rmdir": "31", "trash": "31", "purge": "91", "restore": "32", "create": "32", "mkdir": "32",
+          "write": "33", "attr": "90", "link": "35", "symlink": "35"}
+
+
+def since_ts(s):
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([smhdw])", s.strip())
+    if m:
+        n, u = float(m.group(1)), m.group(2)
+        return time.time() - n * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u]
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%H:%M"):
+        try:
+            d = datetime.strptime(s, fmt)
+            if fmt == "%H:%M":
+                d = datetime.combine(datetime.now().date(), d.time())
+            return d.timestamp()
+        except ValueError:
+            pass
+    sys.exit(f"can't read --since {s!r}: use 30m, 2h, 3d, 1w, HH:MM or 'YYYY-MM-DD HH:MM'")
+
+
+def short(p):
+    return "~" + p[len(HOME):] if p and p.startswith(HOME) else p
+
+
+def files():
+    rot = sorted(glob.glob(LOG + ".*"), key=lambda p: -int(p.rsplit(".", 1)[1]) if p.rsplit(".", 1)[1].isdigit() else 0)
+    return [p for p in rot if p.rsplit(".", 1)[1].isdigit()] + [LOG]
+
+
+def records(start):
+    for path in files():
+        try:
+            with open(path) as f:
+                for line in f:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    if r.get("t", 0) >= start:
+                        yield r
+        except FileNotFoundError:
+            continue
+        except PermissionError:
+            sys.exit(f"can't read {path}: is home-watch installed? (see ~/.local/share/home-watch/install.sh)")
+
+
+def keep(r, a):
+    root = a.root
+    p, to = r.get("path", ""), r.get("to", "")
+    if not (p == root or p.startswith(root + "/") or to == root or (to and to.startswith(root + "/"))):
+        return False
+    act = r.get("action")
+    if a.actions:
+        if act not in a.actions:
+            return False
+    elif act in DEFAULT_HIDE and not (a.writes and act in ("write", "attr")):
+        return False
+    if a.by:
+        names = [r.get("comm", ""), os.path.basename(r.get("exe", ""))] + r.get("via", [])
+        if not any(a.by.lower() in (n or "").lower() for n in names):
+            return False
+    return True
+
+
+def fmt(r, color):
+    t = datetime.fromtimestamp(r["t"]).strftime("%m-%d %H:%M:%S")
+    act = r["action"]
+    who = r.get("comm") or os.path.basename(r.get("exe", "")) or "?"
+    via = [v for v in r.get("via", []) if v not in ("sh", "bash", "zsh", "env", "sudo", "systemd")]
+    if via:
+        who += " < " + " < ".join(via[:2])
+    target = short(r["path"]) + (f"  →  {short(r['to'])}" if r.get("to") else "")
+    a = f"{act:<7}"
+    if color:
+        a = f"\033[{COLORS.get(act, '0')}m{a}\033[0m"
+        who = f"\033[90m{who}\033[0m"
+    return f"{t}  {a} {target}   {who}"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("folder", nargs="?", default=".")
+    ap.add_argument("-s", "--since", default="24h")
+    ap.add_argument("-b", "--by", help="program name, matched against the program and its parents")
+    ap.add_argument("-a", "--actions", help="comma list: rename,delete,rmdir,create,mkdir,write,attr,link")
+    ap.add_argument("-w", "--writes", action="store_true", help="also show file writes/attribute changes")
+    ap.add_argument("-n", "--limit", type=int, default=0, help="only the newest N")
+    ap.add_argument("-f", "--follow", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    a.root = os.path.realpath(os.path.expanduser(a.folder))
+    a.actions = set(a.actions.split(",")) if a.actions else None
+    color = sys.stdout.isatty() and not a.json
+    out = lambda r: print(json.dumps(r) if a.json else fmt(r, color), flush=True)
+
+    rows, last = [], None
+    for r in records(since_ts(a.since)):
+        if keep(r, a):
+            # collapse repeats: same action+path+program within 5s (editors save in bursts)
+            sig = (r["action"], r["path"], r.get("to"), r.get("comm"))
+            if last and last[0] == sig and r["t"] - last[1] < 5:
+                last = (sig, r["t"])
+                continue
+            last = (sig, r["t"])
+            rows.append(r)
+    for r in rows[-a.limit:] if a.limit else rows:
+        out(r)
+    if not rows and not a.follow:
+        print(f"nothing under {short(a.root)} since {a.since}", file=sys.stderr)
+
+    if a.follow:
+        try:
+            f = open(LOG)
+        except OSError as e:
+            sys.exit(str(e))
+        f.seek(0, 2)
+        ino = os.fstat(f.fileno()).st_ino
+        while True:
+            line = f.readline()
+            if not line:
+                time.sleep(0.5)
+                try:
+                    if os.stat(LOG).st_ino != ino:  # rotated
+                        f = open(LOG); ino = os.fstat(f.fileno()).st_ino
+                except FileNotFoundError:
+                    pass
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if keep(r, a):
+                out(r)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
